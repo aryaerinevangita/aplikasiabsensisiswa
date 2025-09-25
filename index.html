@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Absensi Online</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons for UI icons -->
+    <script src="https://unpkg.com/lucide-react@0.292.0/dist/lucide-react.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Prevent scrollbars from animated elements */
+            transition: background 0.7s ease-in-out;
+        }
+        
+        /* --- Themes --- */
+
+        /* Rainbow theme for Login page */
+        body.login-active {
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: rainbow-gradient 25s ease infinite;
+        }
+
+        @keyframes rainbow-gradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* School theme for Dashboard pages */
+        body.dashboard-active {
+            background: linear-gradient(to bottom, #87CEEB, #f0f8ff);
+            background-size: 100% 100%;
+        }
+
+        #school-theme-background {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            opacity: 0; /* Hidden by default */
+            transition: opacity 0.7s ease-in-out;
+        }
+
+        body.dashboard-active #school-theme-background {
+            opacity: 1; /* Visible on dashboard */
+        }
+        
+        /* --- End Themes --- */
+
+        /* Simple animation for page transitions */
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .sun {
+            position: absolute;
+            top: 8%;
+            right: 8%;
+            width: 120px;
+            height: 120px;
+            background: #FFD700;
+            border-radius: 50%;
+            box-shadow: 0 0 30px #FFD700, 0 0 60px #FFA500;
+            animation: sun-pulse 5s infinite ease-in-out;
+        }
+
+        @keyframes sun-pulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 30px #FFD700, 0 0 60px #FFA500; }
+            50% { transform: scale(1.05); box-shadow: 0 0 45px #FFD700, 0 0 80px #FFA500; }
+        }
+
+        .ground {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 80px;
+            background: #228B22; /* ForestGreen */
+        }
+
+        .tree {
+            position: absolute;
+            bottom: 80px; /* On top of the ground */
+        }
+
+        /* Tree Trunk */
+        .tree::before {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 25px;
+            height: 120px;
+            background: #8B4513; /* SaddleBrown */
+            border-radius: 10px 10px 0 0;
+        }
+        
+        /* Tree Canopy */
+        .tree::after {
+            content: '';
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 150px;
+            height: 150px;
+            background: #006400; /* DarkGreen */
+            border-radius: 50%;
+            box-shadow: inset -10px -10px 20px rgba(0,0,0,0.2);
+        }
+
+        .tree-1 { left: 10%; }
+        .tree-2 { right: 12%; transform: scale(0.8); }
+
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center">
+
+    <div id="school-theme-background">
+        <div class="sun"></div>
+        <div class="ground"></div>
+        <div class="tree tree-1"></div>
+        <div class="tree tree-2"></div>
+    </div>
+
+    <div id="app" class="w-full max-w-4xl mx-auto p-4">
+        <!-- App content will be rendered here by JavaScript -->
+    </div>
+
+    <script type="module">
+        // --- MOCK DATABASE ---
+        let mockUsers = {
+            // Admin Account
+            "admin01": { id: "admin01", password: "admin", role: "admin", name: "Administrator" },
+            // Student accounts
+            "siswa01": { id: "siswa01", password: "1234", role: "student", name: "Ahmad Budi", class: "XII IPA 1" },
+            "siswa02": { id: "siswa02", password: "1234", role: "student", name: "Citra Lestari", class: "XII IPA 1" },
+            "siswa03": { id: "siswa03", password: "1234", role: "student", name: "Dewi Anggraini", class: "XII IPA 1" },
+            "siswa04": { id: "siswa04", password: "1234", role: "student", name: "Eko Prasetyo", class: "XII IPA 1" },
+            "siswa05": { id: "siswa05", password: "1234", role: "student", name: "Fajar Nugroho", class: "XII IPA 1" },
+            // Teacher account
+            "guru01": { id: "guru01", password: "1234", role: "teacher", name: "Indah Permatasari", class: "XII IPA 1" }
+        };
+
+        let mockStudents = [
+            { id: "siswa01", name: "Ahmad Budi" },
+            { id: "siswa02", name: "Citra Lestari" },
+            { id: "siswa03", name: "Dewi Anggraini" },
+            { id: "siswa04", name: "Eko Prasetyo" },
+            { id: "siswa05", name: "Fajar Nugroho" },
+        ];
+        
+        let mockAttendance = {};
+        let mockIzinSakitRequests = [];
+
+        // --- APPLICATION STATE ---
+        const state = {
+            currentUser: null,
+            currentPage: 'login',
+            teacherDashboardTab: 'harian',
+            adminDashboardTab: 'guru',
+            errorMessage: null,
+            notification: null,
+            // Modal states
+            showChangePasswordModal: false,
+            showAddUserModal: null, // role 'teacher' or 'student'
+            showEditUserModal: null, // user object
+            showDeleteUserConfirmModal: null, // user object
+            showIzinSakitModal: false
+        };
+        
+        // --- MAIN RENDER FUNCTION ---
+        function renderApp() {
+            const appContainer = document.getElementById('app');
+            
+            document.body.classList.toggle('login-active', state.currentPage === 'login');
+            document.body.classList.toggle('dashboard-active', state.currentPage !== 'login');
+
+            appContainer.innerHTML = ''; 
+            
+            let currentPageHtml = '';
+            switch (state.currentPage) {
+                case 'studentDashboard': currentPageHtml = StudentDashboard(state.currentUser); break;
+                case 'teacherDashboard': currentPageHtml = TeacherDashboard(state.currentUser); break;
+                case 'adminDashboard': currentPageHtml = AdminDashboard(state.currentUser); break;
+                default: currentPageHtml = LoginPage(); break;
+            }
+            
+            const pageWrapper = document.createElement('div');
+            pageWrapper.className = 'fade-in';
+            pageWrapper.innerHTML = currentPageHtml;
+            appContainer.appendChild(pageWrapper);
+
+            const modalContainer = document.createElement('div');
+            if (state.showChangePasswordModal) modalContainer.innerHTML += ChangePasswordModal();
+            if (state.showAddUserModal) modalContainer.innerHTML += AddUserModal(state.showAddUserModal);
+            if (state.showEditUserModal) modalContainer.innerHTML += EditUserModal(state.showEditUserModal);
+            if (state.showDeleteUserConfirmModal) modalContainer.innerHTML += DeleteUserConfirmModal(state.showDeleteUserConfirmModal);
+            if (state.showIzinSakitModal) modalContainer.innerHTML += IzinSakitModal();
+            appContainer.appendChild(modalContainer);
+            
+            attachEventListeners();
+            setTimeout(() => pageWrapper.classList.remove('fade-in'), 500);
+        }
+
+        // --- VIEWS / COMPONENTS ---
+
+        function LoginPage() {
+            return `
+                <div class="bg-white/90 backdrop-blur-sm p-8 rounded-2xl shadow-lg max-w-md mx-auto">
+                    <div class="text-center mb-8">
+                        <h1 class="text-3xl font-bold text-gray-800">Absensi Online</h1>
+                        <p class="text-gray-600 mt-2">Selamat datang! Silakan login.</p>
+                    </div>
+                    ${state.errorMessage ? `<div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative mb-4" role="alert">${state.errorMessage}</div>` : ''}
+                    <form id="login-form">
+                        <div class="mb-4">
+                            <label for="username" class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                            <input type="text" id="username" name="username" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" required placeholder="Contoh: siswa01 / guru01 / admin01">
+                        </div>
+                        <div class="mb-6">
+                            <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                            <input type="password" id="password" name="password" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" required>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition duration-300">Login</button>
+                    </form>
+                </div>
+            `;
+        }
+
+        function StudentDashboard(user) {
+            const today = new Date().toISOString().slice(0, 10);
+            const attendanceStatus = mockAttendance[today]?.[user.id];
+            let statusInfo, actionButton;
+
+            if (attendanceStatus) {
+                statusInfo = `<p class="text-lg">Status Kehadiran: <span class="font-bold ${attendanceStatus.status === 'Hadir' ? 'text-green-600' : 'text-orange-500'}">${attendanceStatus.status}</span></p><p class="text-sm text-gray-500">Waktu: ${attendanceStatus.time}</p>`;
+                actionButton = `<button class="w-full bg-gray-400 text-white font-bold py-3 px-4 rounded-lg cursor-not-allowed" disabled>Anda Sudah Absen</button>`;
+            } else {
+                statusInfo = `<p class="text-lg">Status Kehadiran: <span class="font-bold text-red-600">Belum Hadir</span></p>`;
+                actionButton = `<button id="check-in-btn" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition duration-300">Absen Masuk Sekarang</button>`;
+            }
+
+            return `
+                <div class="bg-white/90 backdrop-blur-sm p-8 rounded-2xl shadow-lg">
+                    <header class="flex justify-between items-center mb-6 pb-4 border-b">
+                        <div><h1 class="text-2xl font-bold text-gray-800">Dashboard Siswa</h1><p class="text-gray-500">Selamat datang, ${user.name}!</p></div>
+                        <div class="flex items-center gap-2">
+                             <button id="change-password-btn" class="text-sm bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition">Ganti Password</button>
+                             <button id="logout-btn" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition">Logout</button>
+                        </div>
+                    </header>
+                    <main>
+                        <div class="grid md:grid-cols-2 gap-6">
+                            <div class="bg-blue-50/70 p-6 rounded-xl border border-blue-200">
+                                <h2 class="text-xl font-semibold text-gray-700 mb-4">Absensi Hari Ini</h2>
+                                <div class="space-y-2 mb-6">${statusInfo}</div>
+                                ${actionButton}
+                                <button id="izin-sakit-btn" class="mt-2 w-full bg-yellow-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-yellow-600 transition duration-300">Ajukan Izin / Sakit</button>
+                            </div>
+                            <div class="bg-purple-50/70 p-6 rounded-xl border border-purple-200">
+                                <h2 class="text-xl font-semibold text-gray-700 mb-4">Poin Kehadiran</h2>
+                                <div class="text-center"><p class="text-5xl font-bold text-purple-600">150</p><p class="text-gray-600 mt-2">Anda berada di peringkat #5</p><p class="text-xs text-gray-400 mt-4">Kumpulkan poin dengan hadir tepat waktu dan dapatkan reward menarik!</p></div>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            `;
+        }
+
+        function TeacherDashboard(user) {
+            let mainContent = '';
+            switch(state.teacherDashboardTab) {
+                case 'bulanan': mainContent = MonthlyRecapView(); break;
+                case 'siswa': mainContent = StudentDataView(); break;
+                case 'izin': mainContent = IzinSakitView(); break;
+                default: mainContent = DailyAttendanceView(); break;
+            }
+            const pendingIzinCount = mockIzinSakitRequests.filter(req => req.status === 'Menunggu').length;
+            const izinTabNotification = pendingIzinCount > 0 ? `<span class="ml-2 bg-red-500 text-white text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full">${pendingIzinCount}</span>` : '';
+
+            return `
+                <div class="bg-white/90 backdrop-blur-sm p-8 rounded-2xl shadow-lg">
+                     <header class="flex justify-between items-center mb-6 pb-4 border-b">
+                        <div><h1 class="text-2xl font-bold text-gray-800">Dashboard Guru</h1><p class="text-gray-500">Wali Kelas: ${user.name} - Kelas ${user.class}</p></div>
+                         <div class="flex items-center gap-2">
+                             <button id="change-password-btn" class="text-sm bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition">Ganti Password</button>
+                             <button id="logout-btn" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition">Logout</button>
+                        </div>
+                    </header>
+                    <main>
+                        <div class="flex border-b mb-6 overflow-x-auto">
+                            <button data-tab="harian" class="teacher-tab py-2 px-4 whitespace-nowrap ${state.teacherDashboardTab === 'harian' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Rekap Harian</button>
+                            <button data-tab="bulanan" class="teacher-tab py-2 px-4 whitespace-nowrap ${state.teacherDashboardTab === 'bulanan' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Rekap Bulanan</button>
+                            <button data-tab="siswa" class="teacher-tab py-2 px-4 whitespace-nowrap ${state.teacherDashboardTab === 'siswa' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Data Siswa</button>
+                            <button data-tab="izin" class="teacher-tab flex items-center py-2 px-4 whitespace-nowrap ${state.teacherDashboardTab === 'izin' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Pengajuan Izin ${izinTabNotification}</button>
+                        </div>
+                        ${mainContent}
+                    </main>
+                </div>
+            `;
+        }
+        
+        function AdminDashboard(user) {
+            const mainContent = state.adminDashboardTab === 'siswa' ? ManageUsersView('student') : ManageUsersView('teacher');
+
+            return `
+                 <div class="bg-white/90 backdrop-blur-sm p-8 rounded-2xl shadow-lg">
+                     <header class="flex justify-between items-center mb-6 pb-4 border-b">
+                        <div><h1 class="text-2xl font-bold text-gray-800">Dashboard Admin</h1><p class="text-gray-500">Selamat datang, ${user.name}!</p></div>
+                        <button id="logout-btn" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition">Logout</button>
+                    </header>
+                    <main>
+                        <div class="flex border-b mb-6 overflow-x-auto">
+                            <button data-tab="guru" class="admin-tab py-2 px-4 whitespace-nowrap ${state.adminDashboardTab === 'guru' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Kelola Guru</button>
+                            <button data-tab="siswa" class="admin-tab py-2 px-4 whitespace-nowrap ${state.adminDashboardTab === 'siswa' ? 'border-b-2 border-blue-600 text-blue-600 font-semibold' : 'text-gray-500 hover:text-blue-500'}">Kelola Siswa</button>
+                        </div>
+                        ${mainContent}
+                    </main>
+                </div>
+            `;
+        }
+
+        // --- SUB-VIEWS ---
+
+        function DailyAttendanceView() {
+            const today = new Date().toISOString().slice(0, 10);
+            const attendanceToday = mockAttendance[today] || {};
+            
+            const studentRows = mockStudents.map(student => {
+                const record = attendanceToday[student.id] || { status: "Belum Hadir", time: "-" };
+                let statusClass = "text-red-600";
+                if (record.status === "Hadir") statusClass = "text-green-600";
+                if (record.status === "Terlambat") statusClass = "text-yellow-600";
+                if (["Sakit", "Izin"].includes(record.status)) statusClass = "text-blue-600";
+                return `<tr class="hover:bg-gray-50"><td class="p-4 border-b">${student.name}</td><td class="p-4 border-b font-semibold ${statusClass}">${record.status}</td><td class="p-4 border-b">${record.time}</td></tr>`;
+            }).join('');
+
+            return `
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4">Rekap Kehadiran Harian (${new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })})</h2>
+                    <div class="overflow-x-auto rounded-lg border"><table class="min-w-full bg-white"><thead class="bg-gray-50"><tr><th class="p-4 text-left">Nama</th><th class="p-4 text-left">Status</th><th class="p-4 text-left">Waktu</th></tr></thead><tbody>${studentRows}</tbody></table></div>
+                    <div class="mt-6 flex justify-end"><button class="bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700">Buat Laporan</button></div>
+                </div>`;
+        }
+        
+        function StudentDataView() { /* This view is now replaced by ManageUsersView for the Teacher, but kept for simplicity if needed elsewhere */ return ManageUsersView('student', false); }
+        
+        function ManageUsersView(role, isAdmin = true) {
+            const title = role === 'student' ? 'Siswa' : 'Guru';
+            const users = Object.values(mockUsers).filter(u => u.role === role);
+            
+            const userRows = users.map(user => `
+                <tr class="hover:bg-gray-50">
+                    <td class="p-4 border-b">${user.id}</td>
+                    <td class="p-4 border-b">${user.name}</td>
+                    ${role !== 'admin' ? `<td class="p-4 border-b">${user.class || '-'}</td>` : ''}
+                    <td class="p-4 border-b">
+                        <div class="flex gap-4">
+                            <button data-id="${user.id}" class="btn-edit-user text-blue-500 hover:text-blue-700 font-medium">Edit</button>
+                            <button data-id="${user.id}" class="btn-delete-user text-red-500 hover:text-red-700 font-medium">Hapus</button>
+                        </div>
+                    </td>
+                </tr>`).join('');
+
+            return `
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-gray-700">Kelola Data ${title}</h2>
+                        <button data-role="${role}" id="add-user-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition">Tambah ${title} Baru</button>
+                    </div>
+                    <div class="overflow-x-auto rounded-lg border">
+                        <table class="min-w-full bg-white">
+                            <thead class="bg-gray-50"><tr>
+                                <th class="p-4 text-left">ID</th>
+                                <th class="p-4 text-left">Nama</th>
+                                ${role !== 'admin' ? `<th class="p-4 text-left">Kelas</th>` : ''}
+                                <th class="p-4 text-left">Aksi</th>
+                            </tr></thead>
+                            <tbody>${userRows}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function IzinSakitView() {
+            if (mockIzinSakitRequests.length === 0) return `<p class="text-gray-500 text-center py-8">Belum ada pengajuan izin atau sakit.</p>`;
+            const requestRows = mockIzinSakitRequests.map(req => {
+                const student = mockUsers[req.studentId];
+                let statusClass = {'Menunggu': 'text-gray-600', 'Disetujui': 'text-green-600', 'Ditolak': 'text-red-600'}[req.status];
+                return `<tr class="hover:bg-gray-50">
+                        <td class="p-4 border-b">${student ? student.name : req.studentId}</td><td class="p-4 border-b">${req.type}</td>
+                        <td class="p-4 border-b">${new Date(req.date).toLocaleDateString('id-ID')}</td><td class="p-4 border-b">${req.reason}</td>
+                        <td class="p-4 border-b font-semibold ${statusClass}">${req.status}</td>
+                        <td class="p-4 border-b">${req.status === 'Menunggu' ? `<div class="flex gap-2"><button data-id="${req.id}" class="btn-approve-izin bg-green-500 text-white text-xs px-3 py-1 rounded-md hover:bg-green-600">Setujui</button><button data-id="${req.id}" class="btn-reject-izin bg-red-500 text-white text-xs px-3 py-1 rounded-md hover:bg-red-600">Tolak</button></div>` : '-'}</td>
+                    </tr>`;
+            }).join('');
+             return `<div><h2 class="text-xl font-semibold text-gray-700 mb-4">Daftar Pengajuan Izin & Sakit</h2><div class="overflow-x-auto rounded-lg border"><table class="min-w-full bg-white"><thead class="bg-gray-50"><tr><th class="p-4 text-left">Nama</th><th class="p-4 text-left">Jenis</th><th class="p-4 text-left">Tanggal</th><th class="p-4 text-left">Keterangan</th><th class="p-4 text-left">Status</th><th class="p-4 text-left">Aksi</th></tr></thead><tbody>${requestRows}</tbody></table></div></div>`;
+        }
+        
+        function MonthlyRecapView() { /* Unchanged for brevity */ return `<p class="text-gray-500">Tampilan rekap bulanan akan muncul di sini.</p>`; }
+
+        // --- MODALS ---
+
+        function ChangePasswordModal() {
+             let notificationHtml = '';
+            if (state.notification) {
+                const bgColor = state.notification.type === 'success' ? 'bg-green-100 border-green-400 text-green-700' : 'bg-red-100 border-red-400 text-red-700';
+                notificationHtml = `<div class="${bgColor} border px-4 py-3 rounded-lg mb-4">${state.notification.message}</div>`;
+            }
+            return `<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"><div class="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full fade-in"><h2 class="text-2xl font-bold mb-6">Ganti Password</h2>${notificationHtml}<form id="change-password-form"><div class="mb-4"><label for="old-password" class="block text-sm mb-1">Password Lama</label><input type="password" id="old-password" name="oldPassword" class="w-full px-4 py-2 border rounded-lg" required></div><div class="mb-4"><label for="new-password" class="block text-sm mb-1">Password Baru</label><input type="password" id="new-password" name="newPassword" class="w-full px-4 py-2 border rounded-lg" required></div><div class="mb-6"><label for="confirm-password" class="block text-sm mb-1">Konfirmasi Password Baru</label><input type="password" id="confirm-password" name="confirmPassword" class="w-full px-4 py-2 border rounded-lg" required></div><div class="flex justify-end gap-4"><button type="button" class="btn-close-modal bg-gray-300 font-bold py-2 px-4 rounded-lg">Batal</button><button type="submit" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Simpan</button></div></form></div></div>`;
+        }
+        
+        function AddUserModal(role) {
+            const title = role === 'student' ? 'Siswa' : 'Guru';
+            const isStudent = role === 'student';
+            return `<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"><div class="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full fade-in"><h2 class="text-2xl font-bold text-gray-800 mb-6">Tambah ${title} Baru</h2><form id="add-user-form" data-role="${role}"><div class="mb-4"><label for="new-user-name" class="block text-sm mb-1">Nama Lengkap</label><input type="text" id="new-user-name" name="userName" class="w-full px-4 py-2 border rounded-lg" required></div>${isStudent ? `<div class="mb-4"><label for="new-user-class" class="block text-sm mb-1">Kelas</label><input type="text" id="new-user-class" name="userClass" class="w-full px-4 py-2 border rounded-lg" value="XII IPA 1" required></div>` : ''}<div class="flex justify-end gap-4"><button type="button" class="btn-close-modal bg-gray-300 font-bold py-2 px-4 rounded-lg">Batal</button><button type="submit" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Simpan</button></div></form></div></div>`;
+        }
+        
+        function EditUserModal(user) {
+            const title = user.role === 'student' ? 'Siswa' : 'Guru';
+            const isStudent = user.role === 'student';
+            return `<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"><div class="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full fade-in"><h2 class="text-2xl font-bold mb-6">Edit Data ${title}</h2><form id="edit-user-form" data-id="${user.id}"><div class="mb-4"><label class="block text-sm mb-1">ID</label><input type="text" value="${user.id}" class="w-full px-4 py-2 bg-gray-100 border rounded-lg" disabled></div><div class="mb-4"><label for="edit-user-name" class="block text-sm mb-1">Nama Lengkap</label><input type="text" id="edit-user-name" name="userName" value="${user.name}" class="w-full px-4 py-2 border rounded-lg" required></div>${isStudent ? `<div class="mb-4"><label for="edit-user-class" class="block text-sm mb-1">Kelas</label><input type="text" id="edit-user-class" name="userClass" value="${user.class}" class="w-full px-4 py-2 border rounded-lg" required></div>` : ''}<div class="flex justify-end gap-4"><button type="button" class="btn-close-modal bg-gray-300 font-bold py-2 px-4 rounded-lg">Batal</button><button type="submit" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Simpan</button></div></form></div></div>`;
+        }
+
+        function DeleteUserConfirmModal(user) {
+             const title = user.role === 'student' ? 'Siswa' : 'Guru';
+             return `<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"><div class="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full fade-in"><h2 class="text-2xl font-bold mb-4">Konfirmasi Hapus</h2><p class="text-gray-600 mb-6">Yakin ingin menghapus data ${title}: <strong class="font-semibold">${user.name} (${user.id})</strong>?</p><div class="flex justify-end gap-4"><button type="button" class="btn-close-modal bg-gray-300 font-bold py-2 px-4 rounded-lg">Batal</button><button id="confirm-delete-btn" data-id="${user.id}" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg">Ya, Hapus</button></div></div></div>`;
+        }
+        
+        function IzinSakitModal() { /* Unchanged */ return `<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"><div class="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full fade-in"><h2 class="text-2xl font-bold text-gray-800 mb-6">Form Pengajuan Izin / Sakit</h2><form id="izin-sakit-form"><div class="mb-4"><label for="izin-type" class="block text-sm font-medium text-gray-700 mb-1">Jenis Pengajuan</label><select id="izin-type" name="izinType" class="w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="Sakit">Sakit</option><option value="Izin">Izin</option></select></div><div class="mb-4"><label for="izin-date" class="block text-sm font-medium text-gray-700 mb-1">Tanggal</label><input type="date" id="izin-date" name="izinDate" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required value="${new Date().toISOString().slice(0,10)}"></div><div class="mb-4"><label for="izin-reason" class="block text-sm font-medium text-gray-700 mb-1">Keterangan</label><textarea id="izin-reason" name="izinReason" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required placeholder="Contoh: Ada acara keluarga penting."></textarea></div><div class="mb-6"><label for="izin-file" class="block text-sm font-medium text-gray-700 mb-1">Unggah Surat (Opsional)</label><input type="file" id="izin-file" name="izinFile" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"></div><div class="flex justify-end gap-4"><button type="button" class="btn-close-modal bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-400 transition">Batal</button><button type="submit" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition">Kirim Pengajuan</button></div></form></div></div>`;}
+
+        // --- EVENT HANDLERS & HELPERS ---
+        
+        function generateNextId(role) {
+            const prefix = role === 'student' ? 'siswa' : 'guru';
+            const userIds = Object.keys(mockUsers).filter(id => id.startsWith(prefix)).map(id => parseInt(id.replace(prefix, ''))).filter(num => !isNaN(num));
+            const maxId = userIds.length > 0 ? Math.max(...userIds) : 0;
+            return `${prefix}${String(maxId + 1).padStart(2, '0')}`;
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const { username, password } = event.target;
+            const user = mockUsers[username.value];
+
+            if (user && user.password === password.value) {
+                state.currentUser = user;
+                state.errorMessage = null;
+                if (user.role === 'student') state.currentPage = 'studentDashboard';
+                else if (user.role === 'teacher') state.currentPage = 'teacherDashboard';
+                else if (user.role === 'admin') state.currentPage = 'adminDashboard';
+            } else {
+                state.errorMessage = "Username atau password salah.";
+            }
+            renderApp();
+        }
+
+        function handleLogout() { state.currentUser = null; state.currentPage = 'login'; renderApp(); }
+
+        function handleCheckIn() {
+            const now = new Date();
+            const today = now.toISOString().slice(0, 10);
+            const time = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const status = now.getHours() >= 7 ? "Terlambat" : "Hadir";
+            if (!mockAttendance[today]) mockAttendance[today] = {};
+            mockAttendance[today][state.currentUser.id] = { status, time };
+            if (status === "Terlambat") alert(`Notifikasi Keterlambatan: Anda terlambat hari ini! Absen pukul ${time}.`);
+            renderApp();
+        }
+        
+        function openModal(modalType, data = null) {
+            closeAllModals();
+            if (modalType === 'changePassword') state.showChangePasswordModal = true;
+            if (modalType === 'addUser') state.showAddUserModal = data; // data is role
+            if (modalType === 'editUser') state.showEditUserModal = data; // data is user
+            if (modalType === 'deleteUser') state.showDeleteUserConfirmModal = data; // data is user
+            if (modalType === 'izinSakit') state.showIzinSakitModal = true;
+            renderApp();
+        }
+
+        function closeAllModals() {
+            state.showChangePasswordModal = false; state.showAddUserModal = null;
+            state.showEditUserModal = null; state.showDeleteUserConfirmModal = null;
+            state.showIzinSakitModal = false; state.notification = null;
+        }
+
+        function handleCloseModal() { closeAllModals(); renderApp(); }
+
+        function handleChangePassword(event) {
+            event.preventDefault();
+            const { oldPassword, newPassword, confirmPassword } = event.target;
+            if (mockUsers[state.currentUser.id].password !== oldPassword.value) state.notification = { type: 'error', message: 'Password lama salah.' };
+            else if (newPassword.value !== confirmPassword.value) state.notification = { type: 'error', message: 'Konfirmasi password baru tidak cocok.' };
+            else if (!newPassword.value) state.notification = { type: 'error', message: 'Password baru tidak boleh kosong.' };
+            else { mockUsers[state.currentUser.id].password = newPassword.value; state.notification = { type: 'success', message: 'Password berhasil diubah!' }; }
+            renderApp(); 
+            if (state.notification.type === 'success') setTimeout(handleCloseModal, 2000);
+        }
+
+        function handleAddUser(event) {
+            event.preventDefault();
+            const role = event.target.dataset.role;
+            const name = event.target.userName.value.trim();
+            if (!name) return;
+            
+            const newId = generateNextId(role);
+            const newUser = { id: newId, password: '1234', role, name, class: role === 'student' ? event.target.userClass.value : 'Pengajar' };
+            mockUsers[newId] = newUser;
+            if (role === 'student') mockStudents.push({ id: newId, name });
+            handleCloseModal();
+            renderApp();
+        }
+
+        function handleEditUser(event) {
+            event.preventDefault();
+            const userId = event.target.dataset.id;
+            const newName = event.target.userName.value.trim();
+            if (!newName) return;
+            const user = mockUsers[userId];
+            user.name = newName;
+            if (user.role === 'student') {
+                user.class = event.target.userClass.value;
+                const studentInList = mockStudents.find(s => s.id === userId);
+                if (studentInList) studentInList.name = newName;
+            }
+            handleCloseModal();
+            renderApp();
+        }
+
+        function handleDeleteUser(userId) {
+            const user = mockUsers[userId];
+            if (user.role === 'student') mockStudents = mockStudents.filter(s => s.id !== userId);
+            delete mockUsers[userId];
+            handleCloseModal();
+            renderApp();
+        }
+
+        function handleSubmitIzinSakit(event) {
+            event.preventDefault();
+            const { izinType, izinDate, izinReason, izinFile } = event.target;
+            mockIzinSakitRequests.push({
+                id: Date.now(), studentId: state.currentUser.id,
+                type: izinType.value, date: izinDate.value, reason: izinReason.value,
+                file: izinFile.files[0]?.name || null, status: 'Menunggu'
+            });
+            alert('Pengajuan Anda telah berhasil dikirim.');
+            handleCloseModal();
+            renderApp();
+        }
+
+        function handleIzinRequestAction(event, action) {
+            const requestId = parseInt(event.target.dataset.id);
+            const request = mockIzinSakitRequests.find(r => r.id === requestId);
+            if (!request) return;
+
+            if (action === 'approve') {
+                request.status = 'Disetujui';
+                if (!mockAttendance[request.date]) mockAttendance[request.date] = {};
+                mockAttendance[request.date][request.studentId] = { status: request.type, time: '-' };
+            } else if (action === 'reject') {
+                request.status = 'Ditolak';
+            }
+            renderApp();
+        }
+
+        function handleTabClick(event, dashboard) {
+            const tab = event.target.closest('button').dataset.tab;
+            if (tab) {
+                if (dashboard === 'teacher') state.teacherDashboardTab = tab;
+                if (dashboard === 'admin') state.adminDashboardTab = tab;
+                renderApp();
+            }
+        }
+        
+        function handleUserActions(event) {
+            const target = event.target;
+            const userId = target.dataset.id;
+            if (!userId) return;
+            const user = mockUsers[userId];
+            if (!user) return;
+            if (target.classList.contains('btn-edit-user')) openModal('editUser', user);
+            else if (target.classList.contains('btn-delete-user')) openModal('deleteUser', user);
+        }
+
+        // --- ATTACH EVENT LISTENERS ---
+        function attachEventListeners() {
+            // General
+            document.getElementById('login-form')?.addEventListener('submit', handleLogin);
+            document.getElementById('logout-btn')?.addEventListener('click', handleLogout);
+            document.getElementById('change-password-btn')?.addEventListener('click', () => openModal('changePassword'));
+            
+            // Student
+            document.getElementById('check-in-btn')?.addEventListener('click', handleCheckIn);
+            document.getElementById('izin-sakit-btn')?.addEventListener('click', () => openModal('izinSakit'));
+            
+            // Teacher
+            document.querySelectorAll('.teacher-tab').forEach(tab => tab.addEventListener('click', (e) => handleTabClick(e, 'teacher')));
+            document.querySelectorAll('.btn-approve-izin').forEach(btn => btn.addEventListener('click', (e) => handleIzinRequestAction(e, 'approve')));
+            document.querySelectorAll('.btn-reject-izin').forEach(btn => btn.addEventListener('click', (e) => handleIzinRequestAction(e, 'reject')));
+            
+            // Admin
+            document.querySelectorAll('.admin-tab').forEach(tab => tab.addEventListener('click', (e) => handleTabClick(e, 'admin')));
+            
+            // User Management (Admin & Teacher)
+            document.getElementById('add-user-btn')?.addEventListener('click', (e) => openModal('addUser', e.target.dataset.role));
+            document.querySelectorAll('tbody').forEach(tbody => tbody.addEventListener('click', handleUserActions));
+
+            // Modals
+            document.querySelectorAll('.btn-close-modal').forEach(btn => btn.addEventListener('click', handleCloseModal));
+            document.getElementById('change-password-form')?.addEventListener('submit', handleChangePassword);
+            document.getElementById('add-user-form')?.addEventListener('submit', handleAddUser);
+            document.getElementById('edit-user-form')?.addEventListener('submit', handleEditUser);
+            document.getElementById('confirm-delete-btn')?.addEventListener('click', (e) => handleDeleteUser(e.target.dataset.id));
+            document.getElementById('izin-sakit-form')?.addEventListener('submit', handleSubmitIzinSakit);
+        }
+
+        // --- INITIALIZE APP ---
+        document.addEventListener('DOMContentLoaded', renderApp);
+    </script>
+</body>
+</html>
+
